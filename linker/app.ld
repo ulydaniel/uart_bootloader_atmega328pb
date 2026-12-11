@@ -3,17 +3,19 @@
  * Bootloader occupies last 4 KiB (0x7000 .. 0x7FFF) — set BOOTSZ/BOOTRST fuses accordingly.
  */
 
-MEMORY
+MEMORY                               /* Describe physical memories the linker may use */
 {
+    /* Program flash for the app: starts at 0, length 0x7000 (28 KiB) */
     rom (rx)  : ORIGIN = 0x00000000, LENGTH = 0x7000
-    ram (rw!x) : ORIGIN = 0x00800100, LENGTH = 0x00000800
+    /* SRAM on AVR: 0x800100 is linker-space address for internal SRAM (0x0100 physical) */
+    ram (rw!x) : ORIGIN = 0x00800100, LENGTH = 0x00000800 /* 2 KiB RAM on ATmega328PB */
 }
 
-SECTIONS
+SECTIONS                             /* Map input sections into output memory regions */
 {
-    .text : {
-        KEEP(*(.vectors))
-        KEEP(*(.init0))
+    .text : {                        /* Executable code and read-only constants in flash */
+        KEEP(*(.vectors))            /* Interrupt/reset vectors — must not be GC'd away */
+        KEEP(*(.init0))              /* avr-libc early init stages (must stay in order) */
         KEEP(*(.init1))
         KEEP(*(.init2))
         KEEP(*(.init3))
@@ -23,34 +25,34 @@ SECTIONS
         KEEP(*(.init7))
         KEEP(*(.init8))
         KEEP(*(.init9))
-        *(.text)
-        *(.text.*)
-        *(.gnu.linkonce.t.*)
-        . = ALIGN(2);
-        *(.rodata)
+        *(.text)                     /* Normal compiled functions */
+        *(.text.*)                   /* Per-function sections from -ffunction-sections */
+        *(.gnu.linkonce.t.*)         /* Legacy linkonce text sections */
+        . = ALIGN(2);                /* AVR instructions are 16-bit aligned */
+        *(.rodata)                   /* Const data that lives in flash */
         *(.rodata.*)
         . = ALIGN(2);
-        _etext = .;
-    } > rom
+        _etext = .;                  /* Symbol marking end of text/rodata in flash */
+    } > rom                          /* Place this output section in the rom region */
 
-    .data : AT (_etext)
+    .data : AT (_etext)              /* Initialized data: VMA in RAM, LMA after text in flash */
     {
-        PROVIDE (__data_start = .);
+        PROVIDE (__data_start = .);  /* Start of .data in RAM (startup copies from LMA) */
         *(.data)
         *(.data.*)
         . = ALIGN(2);
-        PROVIDE (__data_end = .);
-    } > ram
+        PROVIDE (__data_end = .);    /* End of .data in RAM */
+    } > ram                          /* Runtime address is in SRAM */
 
-    .bss :
+    .bss :                           /* Zero-initialized / uninitialized data in RAM */
     {
-        PROVIDE (__bss_start = .);
+        PROVIDE (__bss_start = .);   /* Startup clears from here... */
         *(.bss)
         *(.bss.*)
-        *(COMMON)
+        *(COMMON)                    /* Uninitialized commons from C */
         . = ALIGN(2);
-        PROVIDE (__bss_end = .);
+        PROVIDE (__bss_end = .);     /* ...to here */
     } > ram
 
-    __data_load_start = LOADADDR(.data);
+    __data_load_start = LOADADDR(.data); /* Flash address of .data init image for CRT0 */
 }
